@@ -49,6 +49,8 @@ h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0}
 #board button.cpu{background:var(--cpu);color:var(--on)}
 #board button.done{background:var(--win);color:var(--on);box-shadow:inset 0 0 0 4px var(--ring)}
 #board button.last{animation:flash .6s ease-out}
+#board button.found{animation:found 1.6s ease-out;z-index:1}
+@keyframes found{0%,40%,80%{transform:scale(1.18);box-shadow:0 0 0 6px var(--cpu)}20%,60%{transform:scale(1);box-shadow:0 0 0 6px var(--cpu)}100%{transform:scale(1);box-shadow:none}}
 @keyframes flash{from{transform:scale(1.15)}to{transform:scale(1)}}
 #win{position:fixed;inset:0;z-index:10;display:none;place-content:center;justify-items:center;gap:18px;background:rgba(69,66,79,.35);backdrop-filter:blur(3px);cursor:pointer;padding:16px;text-align:center}
 #win.on{display:grid}
@@ -138,8 +140,13 @@ input[type=number]{font-size:16px;height:44px;padding:0 12px;border:2px solid va
     <div id="soloPanel">
       <div style="display:grid;gap:12px">
         <div class="dots" id="lines"></div>
-        <form id="callForm" class="row">
-          <label style="flex:2">부른 번호로 지우기<input id="call" type="number" min="1" inputmode="numeric" placeholder="번호 입력 후 Enter"></label>
+        <form id="callForm" style="display:grid;gap:6px">
+          <label for="call">다른 사람이 부른 번호</label>
+          <div style="display:flex;gap:8px">
+            <input id="call" type="number" min="1" inputmode="numeric" enterkeyhint="search" placeholder="번호 입력" style="flex:1">
+            <button class="btn main" id="findBtn" type="submit" style="flex:none;min-width:84px">찾기</button>
+          </div>
+          <p class="hint" id="findMsg" aria-live="polite" style="min-height:1.4em"></p>
         </form>
         <button class="btn" id="resetMarks">표시 모두 지우기</button>
         <p class="hint">칸을 누르면 표시되고, 다시 누르면 취소돼요. 가로·세로·대각선 모두 한 줄로 셉니다.</p>
@@ -336,7 +343,7 @@ function render(last){
     : ready() ? '배치 완료! 이제 게임을 시작하세요.' : `빈 칸을 누르는 순서대로 1, 2, 3 … ${total()}이(가) 들어가요.`)
     + (vs ? ' 판을 바꾸면 컴퓨터랑 하는 게임이 새로 시작돼요.' : '');
   $('call').max = total();
-  $('call').disabled = $('resetMarks').disabled = !ready();
+  $('call').disabled = $('findBtn').disabled = $('resetMarks').disabled = !ready();
   save();
 }
 
@@ -387,11 +394,17 @@ $('undo').onclick = () => {
   S.cells[S.cells.indexOf(p)] = null; S.marks = Array(total()).fill(false); resetGame(); render();
 };
 $('clear').onclick = () => { newBoard(); render(); };
-$('resetMarks').onclick = () => { S.marks = Array(total()).fill(false); render(); };
+$('resetMarks').onclick = () => { S.marks = Array(total()).fill(false); $('findMsg').textContent = ''; render(); };
 $('callForm').addEventListener('submit', e => {
   e.preventDefault();
-  const v = parseInt($('call').value), i = S.cells.indexOf(v);
-  if (i >= 0) { S.marks[i] = true; $('call').value = ''; render(); }
+  const v = parseInt($('call').value), i = S.cells.indexOf(v), msg = $('findMsg');
+  if (!v) { msg.textContent = '번호를 입력하세요.'; return; }
+  if (i < 0) { msg.textContent = `${v}번은 이 판에 없어요. (1~${total()})`; return; }
+  msg.textContent = S.marks[i] ? `${v}번은 이미 지운 칸이에요.` : `${v}번을 찾아서 지웠어요.`;
+  S.marks[i] = true; $('call').value = ''; render();
+  const b = $('board').children[i]; b.classList.add('found');
+  b.scrollIntoView({block:'nearest', behavior:'smooth'});
+  $('call').blur();
 });
 
 function start(d){
