@@ -114,6 +114,7 @@ input[type=number]{font-size:16px;height:44px;padding:0 12px;border:2px solid va
       <button class="btn" id="clear">처음부터</button>
     </div>
     <p class="hint" id="modeHint"></p>
+    <button class="btn" id="resetMarks">표시 모두 지우기</button>
   </div>
   <div class="box">
     <h2>게임 진행</h2>
@@ -148,8 +149,7 @@ input[type=number]{font-size:16px;height:44px;padding:0 12px;border:2px solid va
           </div>
           <p class="hint" id="findMsg" aria-live="polite" style="min-height:1.4em"></p>
         </form>
-        <button class="btn" id="resetMarks">표시 모두 지우기</button>
-        <p class="hint">칸을 누르면 표시되고, 다시 누르면 취소돼요. 가로·세로·대각선 모두 한 줄로 셉니다.</p>
+        <p class="hint">칸을 누르면 표시돼요. 표시는 '표시 모두 지우기'나 '처음부터'를 눌러야 지워져요. 가로·세로·대각선 모두 한 줄로 셉니다.</p>
       </div>
     </div>
   </div>
@@ -159,7 +159,7 @@ input[type=number]{font-size:16px;height:44px;padding:0 12px;border:2px solid va
 <script>
 {
 const $ = id => document.getElementById(id);
-let S = { n:5, goal:null, mode:'auto', cells:[], marks:[], play:'solo', cpu:[], called:[], caller:[], turn:'me', over:null };
+let S = { n:5, goal:null, mode:'auto', cells:[], picked:[], play:'solo', cpu:[], called:[], caller:[], turn:'me', over:null };
 let cpuTimer = null, winKey = null, booted = false, lineCount = 0, myCount = 0;
 let soundOn = true, actx = null;
 try { soundOn = localStorage.getItem('bingoSound') !== 'off'; } catch(e){}
@@ -237,12 +237,11 @@ function resetGame(){
 }
 function newBoard(){
   S.cells = S.mode === 'auto' ? shuffled(total()) : Array(total()).fill(null);
-  S.marks = Array(total()).fill(false);
   resetGame();
 }
 const placed = () => S.cells.filter(v => v != null).length;
 const ready = () => placed() === total();
-const myMarks = () => S.play === 'vs' ? marksOf(S.cells) : S.marks;
+const myMarks = () => S.play === 'vs' ? marksOf(S.cells) : S.cells.map(v => v != null && S.picked.includes(v));
 
 // 번호 부르기 (대결 모드)
 function call(v, who){
@@ -343,7 +342,9 @@ function render(last){
     : ready() ? '배치 완료! 이제 게임을 시작하세요.' : `빈 칸을 누르는 순서대로 1, 2, 3 … ${total()}이(가) 들어가요.`)
     + (vs ? ' 판을 바꾸면 컴퓨터랑 하는 게임이 새로 시작돼요.' : '');
   $('call').max = total();
-  $('call').disabled = $('findBtn').disabled = $('resetMarks').disabled = !ready();
+  $('call').disabled = $('findBtn').disabled = !ready();
+  $('resetMarks').disabled = !S.picked.length;
+  $('resetMarks').hidden = vs;
   save();
 }
 
@@ -355,12 +356,12 @@ $('board').addEventListener('click', e => {
   if (v == null) { if (S.mode === 'manual') { S.cells[i] = placed() + 1; resetGame(); } render(); return; }
   if (!ready()) return;
   if (S.play === 'vs') { if (S.turn === 'me' && !S.over && !S.called.includes(v)) call(v, 'me'); return; }
-  S.marks[i] = !S.marks[i]; render();
+  if (!S.picked.includes(v)) { S.picked.push(v); render(); }
 });
 $('size').addEventListener('change', () => {
   const v = Math.max(3, Math.min(10, parseInt($('size').value) || 5));
   $('size').value = v;
-  if (v !== S.n) { S.n = v; newBoard(); }
+  if (v !== S.n) { S.n = v; newBoard(); S.picked = S.picked.filter(x => x <= total()); }
   render();
 });
 $('goal').addEventListener('input', () => {
@@ -371,7 +372,7 @@ $('goal').addEventListener('input', () => {
 });
 $('mAuto').onclick = () => { if (S.mode !== 'auto') { S.mode = 'auto'; newBoard(); render(); } };
 $('mManual').onclick = () => { if (S.mode !== 'manual') { S.mode = 'manual'; newBoard(); render(); } };
-$('pSolo').onclick = () => { if (S.play !== 'solo') { S.play = 'solo'; resetGame(); S.marks = Array(total()).fill(false); render(); } };
+$('pSolo').onclick = () => { if (S.play !== 'solo') { S.play = 'solo'; resetGame(); render(); } };
 $('pVs').onclick = () => { if (S.play !== 'vs') { S.play = 'vs'; resetGame(); render(); } };
 $('win').onclick = () => { $('win').className = ''; };
 const soundBtn = () => { $('sound').textContent = soundOn ? '소리 켬' : '소리 끔'; $('sound').setAttribute('aria-pressed', soundOn); };
@@ -385,23 +386,23 @@ $('shuffle').onclick = () => {
     const rest = shuffled(total()).filter(v => v > placed()).sort((a,b)=>a-b);
     const empt = shuffled(total()).map(v => v - 1).filter(i => S.cells[i] == null);
     empt.forEach((i, k) => S.cells[i] = rest[k]);
-    S.marks = Array(total()).fill(false); resetGame();
+    resetGame();
   }
   render();
 };
 $('undo').onclick = () => {
   const p = placed(); if (!p) return;
-  S.cells[S.cells.indexOf(p)] = null; S.marks = Array(total()).fill(false); resetGame(); render();
+  S.cells[S.cells.indexOf(p)] = null; resetGame(); render();
 };
-$('clear').onclick = () => { newBoard(); render(); };
-$('resetMarks').onclick = () => { S.marks = Array(total()).fill(false); $('findMsg').textContent = ''; render(); };
+$('clear').onclick = () => { newBoard(); S.picked = []; $('findMsg').textContent = ''; render(); };
+$('resetMarks').onclick = () => { S.picked = []; $('findMsg').textContent = ''; render(); };
 $('callForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = parseInt($('call').value), i = S.cells.indexOf(v), msg = $('findMsg');
   if (!v) { msg.textContent = '번호를 입력하세요.'; return; }
   if (i < 0) { msg.textContent = `${v}번은 이 판에 없어요. (1~${total()})`; return; }
-  msg.textContent = S.marks[i] ? `${v}번은 이미 지운 칸이에요.` : `${v}번을 찾아서 지웠어요.`;
-  S.marks[i] = true; $('call').value = ''; render();
+  msg.textContent = S.picked.includes(v) ? `${v}번은 이미 지운 칸이에요.` : `${v}번을 찾아서 지웠어요.`;
+  if (!S.picked.includes(v)) S.picked.push(v); $('call').value = ''; render();
   const b = $('board').children[i]; b.classList.add('found');
   b.scrollIntoView({block:'nearest', behavior:'smooth'});
   $('call').blur();
@@ -410,6 +411,8 @@ $('callForm').addEventListener('submit', e => {
 function start(d){
   if (d && Array.isArray(d.cells) && d.cells.length === d.n * d.n) {
     S = Object.assign(S, d);
+    if (!Array.isArray(S.picked)) S.picked = Array.isArray(d.marks) ? S.cells.filter((v, i) => d.marks[i] && v != null) : [];
+    delete S.marks;
     if (!Array.isArray(S.cpu) || S.cpu.length !== total()) resetGame();
   } else newBoard();
   $('size').value = S.n; $('goal').value = S.goal ?? '';
