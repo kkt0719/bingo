@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>숫자 빙고판</title>
+<meta name="claude:search" content="한 줄 칸 수를 정하면 숫자를 자동으로 섞어 배치하는 숫자 빙고 게임판입니다. 숫자 재배치 버튼으로 새로 섞거나, 수동 설정으로 누르는 순서대로 1부터 마지막 번호까지 직접 배치할 수 있습니다. 여럿이 각자 표시하며 하거나 컴퓨터와 번갈아 번호를 부르는 1대1 대결도 할 수 있고, 정해 둔 줄 수를 먼저 완성하면 이깁니다. 노란 바탕에 산호·하늘색 파스텔 톤 칸으로 꾸민 놀이판입니다.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="빙고">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffd23f">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#17140f);--ink:light-dark(#45424f,#e4e0d8);--cell:light-dark(#fdfcf9,#2d3137);--line:light-dark(#d6dfda,#3b4047);--hit:light-dark(#f6b8b1,#b9857f);--win:light-dark(#ee9a92,#d69890);--soft:light-dark(#f7f2e9,#272a2f);--cpu:light-dark(#b3cdf0,#7f9cc2);--ring:light-dark(#ffe6a6,#d9c48a);--on:light-dark(#45424f,#1f2024)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,.big{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--cpu);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0}
+#status{font-size:17px;font-weight:700}
+</style>
+<main>
+<header><h1>빙고는 개 이름</h1><div id="status"></div></header>
+
+<style>
+#wrap{position:relative}
+#board{box-shadow:0 6px 24px rgba(69,66,79,.08);display:grid;gap:clamp(3px,1vw,8px);background:var(--line);padding:clamp(4px,1.2vw,10px);border-radius:18px;aspect-ratio:1;width:100%;max-width:min(680px,calc(100vh - 140px));margin:0 auto}
+@media(max-width:820px){#board{max-width:100%}}
+#board button{border:0;border-radius:10px;background:var(--cell);font-family:Jua,sans-serif;font-size:calc(min(680px,92vw) / var(--n) * .42);display:grid;place-items:center;cursor:pointer;position:relative;transition:transform .12s,background .15s;padding:0}
+#board button:active{transform:scale(.94)}
+#board button.empty{color:transparent;background:var(--soft)}
+#board button.empty.next::after{content:"+";color:var(--ink);opacity:.25}
+#board button.hit{background:var(--hit);color:var(--on)}
+#board button.cpu{background:var(--cpu);color:var(--on)}
+#board button.done{background:var(--win);color:var(--on);box-shadow:inset 0 0 0 4px var(--ring)}
+#board button.last{animation:flash .6s ease-out}
+@keyframes flash{from{transform:scale(1.15)}to{transform:scale(1)}}
+#win{position:fixed;inset:0;z-index:10;display:none;place-content:center;justify-items:center;gap:18px;background:rgba(69,66,79,.35);backdrop-filter:blur(3px);cursor:pointer;padding:16px;text-align:center}
+#win.on{display:grid}
+#win span{font-family:Jua,sans-serif;font-size:clamp(72px,24vw,220px);line-height:1;color:#45424f;background:#f6b8b1;padding:.12em .4em;border-radius:32px;transform:rotate(-6deg);box-shadow:0 12px 0 #fdfcf9;animation:pop .5s cubic-bezier(.2,1.6,.4,1);white-space:nowrap}
+#win small{font-family:Jua,sans-serif;font-size:clamp(22px,6vw,40px);color:#45424f;background:#fdfcf9;padding:.2em .8em;border-radius:99px}
+#win em{font-style:normal;color:#fff;font-size:14px;opacity:.85}
+#win.lose span{background:#b3cdf0}
+#win.draw span{background:#d9d3ea}
+@keyframes pop{0%{transform:rotate(-6deg) scale(.2)}100%{transform:rotate(-6deg) scale(1)}}
+#win i{position:fixed;top:-20px;width:12px;height:18px;border-radius:3px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+#sound{position:fixed;right:12px;bottom:12px;z-index:5;min-height:44px;padding:0 14px;border-radius:99px;border:2px solid var(--line);background:var(--cell);font-weight:700;cursor:pointer}
+</style>
+<section id="wrap"><div id="board"></div></section>
+<div id="win" role="alertdialog" aria-live="assertive"><span id="winText">빙고!</span><small id="winSub"></small><em>화면을 누르면 닫혀요</em></div>
+<button id="sound" aria-pressed="true">소리 켬</button>
+
+<style>
+aside{display:grid;gap:14px}
+#setBox{order:2}
+.box{background:var(--cell);border-radius:16px;padding:16px;display:grid;gap:12px}
+.box h2{margin:0;font-size:16px}
+label{display:grid;gap:4px;font-size:14px}
+input[type=number]{font-size:16px;height:44px;padding:0 12px;border:2px solid var(--line);border-radius:10px;background:var(--soft);width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 0}
+.btn{min-height:44px;border:2px solid var(--line);border-radius:12px;background:var(--soft);font-weight:700;cursor:pointer;padding:0 12px}
+.btn.main{background:var(--cpu);border-color:var(--cpu);color:var(--on)}
+.btn:disabled{opacity:.35;cursor:default}
+.seg{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;min-height:44px;border:0;background:transparent;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--hit);color:var(--on)}
+.hint{font-size:13px;opacity:.75;margin:0}
+.dots{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dots b{font-size:13px;width:3.2em}
+.dots i{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700}
+.dots i.on{background:var(--hit);border-color:var(--hit);color:var(--on)}
+#cpuLines i.on{background:var(--cpu);border-color:var(--cpu)}
+#turn{font-family:Jua,sans-serif;font-size:22px;line-height:1.2;padding:10px 12px;border-radius:12px;background:var(--soft)}
+#turn.me{background:var(--hit);color:var(--on)}
+#cpuBoard{display:grid;gap:3px;background:var(--line);padding:4px;border-radius:10px;width:min(180px,100%)}
+#cpuBoard span{aspect-ratio:1;border-radius:4px;background:var(--soft);display:grid;place-items:center;font-size:11px;font-weight:700}
+#cpuBoard span.m{background:var(--cpu);color:var(--on)}
+#history{font-size:14px;margin:0;overflow-wrap:anywhere}
+</style>
+<aside>
+  <div class="box" id="setBox">
+    <h2>게임판 설정</h2>
+    <div class="row">
+      <label>한 줄 칸 수<input id="size" type="number" min="3" max="10" value="5" inputmode="numeric"></label>
+      <label>승리 줄 수<input id="goal" type="number" min="1" placeholder="5 (기본)" inputmode="numeric"></label>
+    </div>
+    <p class="hint" id="sizeInfo"></p>
+    <div class="seg" role="group" aria-label="배치 방식">
+      <button id="mAuto" aria-pressed="true">자동 배치</button>
+      <button id="mManual" aria-pressed="false">수동 설정</button>
+    </div>
+    <button class="btn main" id="shuffle">숫자 재배치</button>
+    <div class="row" id="manualTools" hidden>
+      <button class="btn" id="undo">한 칸 되돌리기</button>
+      <button class="btn" id="clear">처음부터</button>
+    </div>
+    <p class="hint" id="modeHint"></p>
+  </div>
+  <div class="box">
+    <h2>게임 진행</h2>
+    <div class="seg" role="group" aria-label="게임 방식">
+      <button id="pSolo" aria-pressed="true">다같이 하기</button>
+      <button id="pVs" aria-pressed="false">컴퓨터랑 하기</button>
+    </div>
+
+    <div id="vsPanel" hidden>
+      <div style="display:grid;gap:12px">
+        <div id="turn" aria-live="polite"></div>
+        <div class="dots" id="myLines"></div>
+        <div class="dots" id="cpuLines"></div>
+        <details>
+          <summary style="cursor:pointer;font-size:14px">컴퓨터 판 보기</summary>
+          <div style="padding-top:8px"><div id="cpuBoard"></div>
+          <p class="hint" style="margin-top:6px">게임 중엔 숫자는 가리고 지운 칸만 보여요.</p></div>
+        </details>
+        <p id="history"></p>
+        <button class="btn main" id="newGame">새 게임 (컴퓨터 판도 새로)</button>
+      </div>
+    </div>
+
+    <div id="soloPanel">
+      <div style="display:grid;gap:12px">
+        <div class="dots" id="lines"></div>
+        <form id="callForm" class="row">
+          <label style="flex:2">부른 번호로 지우기<input id="call" type="number" min="1" inputmode="numeric" placeholder="번호 입력 후 Enter"></label>
+        </form>
+        <button class="btn" id="resetMarks">표시 모두 지우기</button>
+        <p class="hint">칸을 누르면 표시되고, 다시 누르면 취소돼요. 가로·세로·대각선 모두 한 줄로 셉니다.</p>
+      </div>
+    </div>
+  </div>
+</aside>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+let S = { n:5, goal:null, mode:'auto', cells:[], marks:[], play:'solo', cpu:[], called:[], caller:[], turn:'me', over:null };
+let cpuTimer = null, winKey = null, booted = false, lineCount = 0, myCount = 0;
+let soundOn = true, actx = null;
+try { soundOn = localStorage.getItem('bingoSound') !== 'off'; } catch(e){}
+
+// 소리: 아이폰은 첫 터치 때 소리를 깨워 둬야 나중에 재생돼요
+function unlock(){
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    if (window.speechSynthesis && !unlock.done) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); unlock.done = true; }
+  } catch(e){}
+}
+addEventListener('pointerdown', unlock, true);
+function tone(freq, at, dur, type='triangle', vol=.25){
+  if (!actx) return;
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + .05);
+}
+function ding(mine){ if (!soundOn) return; mine ? (tone(880,0,.15), tone(1320,.1,.25)) : tone(523,0,.2,'sine'); }
+function say(text){
+  if (!soundOn || !window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.rate = .95; u.pitch = 1.3; u.volume = 1;
+    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('ko'));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch(e){}
+}
+function celebrate(r){
+  const w = $('win');
+  w.className = 'on' + (r === 'cpu' ? ' lose' : r === 'draw' ? ' draw' : '');
+  $('winText').textContent = r === 'me' ? '빙고!' : r === 'cpu' ? '빙고!' : '무승부';
+  $('winSub').textContent = S.play === 'vs' ? (r === 'me' ? '내가 이겼어요' : r === 'cpu' ? '컴퓨터가 먼저 완성했어요' : '동시에 완성했어요') : `${goal()}줄 완성`;
+  w.querySelectorAll('i').forEach(e => e.remove());
+  if (r !== 'draw' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const cols = ['#f6b8b1','#ffe6a6','#b3cdf0','#c9e8d2','#d9d3ea'];
+    w.insertAdjacentHTML('beforeend', Array.from({length:60}, () =>
+      `<i style="left:${Math.random()*100}vw;background:${cols[Math.random()*5|0]};animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*.6}s"></i>`).join(''));
+  }
+  if (soundOn) {
+    if (r === 'me') [523,659,784,1047].forEach((f,k) => tone(f, k*.12, .35));
+    else if (r === 'cpu') [392,330,262].forEach((f,k) => tone(f, k*.15, .35, 'sine'));
+    setTimeout(() => say(r === 'me' ? '빙고!' : r === 'cpu' ? '컴퓨터 빙고!' : '무승부!'), r === 'draw' ? 0 : 450);
+  }
+}
+
+
+const total = () => S.n * S.n;
+const maxLines = () => S.n * 2 + 2;
+const goal = () => Math.min(S.goal || 5, maxLines());
+
+function shuffled(n){
+  const a = Array.from({length:n}, (_, i) => i + 1);
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function allLines(){
+  const n = S.n, L = [];
+  for (let r = 0; r < n; r++) L.push(Array.from({length:n}, (_, c) => r * n + c));
+  for (let c = 0; c < n; c++) L.push(Array.from({length:n}, (_, r) => r * n + c));
+  L.push(Array.from({length:n}, (_, i) => i * n + i));
+  L.push(Array.from({length:n}, (_, i) => i * n + (n - 1 - i)));
+  return L;
+}
+const doneLines = marks => allLines().filter(l => l.every(i => marks[i]));
+const marksOf = cells => cells.map(v => v != null && S.called.includes(v));
+
+function resetGame(){
+  clearTimeout(cpuTimer);
+  S.cpu = shuffled(total()); S.called = []; S.caller = []; S.turn = 'me'; S.over = null;
+}
+function newBoard(){
+  S.cells = S.mode === 'auto' ? shuffled(total()) : Array(total()).fill(null);
+  S.marks = Array(total()).fill(false);
+  resetGame();
+}
+const placed = () => S.cells.filter(v => v != null).length;
+const ready = () => placed() === total();
+const myMarks = () => S.play === 'vs' ? marksOf(S.cells) : S.marks;
+
+// 번호 부르기 (대결 모드)
+function call(v, who){
+  if (S.over || S.called.includes(v)) return;
+  S.called.push(v); S.caller.push(who);
+  const g = goal();
+  const me = doneLines(marksOf(S.cells)).length >= g;
+  const cp = doneLines(marksOf(S.cpu)).length >= g;
+  if (me && cp) S.over = 'draw';
+  else if (me) S.over = 'me';
+  else if (cp) S.over = 'cpu';
+  else if (S.called.length >= total()) S.over = 'draw';
+  S.turn = who === 'me' ? 'cpu' : 'me';
+  render(v);
+  if (!S.over && S.turn === 'cpu') cpuTimer = setTimeout(cpuMove, 900);
+}
+// 컴퓨터: 자기 판에서 줄 완성에 가까운 칸을 우선, 상대가 거의 완성한 줄은 피함
+function cpuMove(){
+  if (S.over || S.turn !== 'cpu') return;
+  const cm = marksOf(S.cpu), L = allLines();
+  const myPos = new Map(S.cells.map((v, i) => [v, i]));
+  const mm = marksOf(S.cells);
+  let best = [], bestScore = -Infinity;
+  S.cpu.forEach((v, i) => {
+    if (cm[i]) return;
+    let s = Math.random() * 0.5;
+    for (const l of L) if (l.includes(i)) { const k = l.filter(j => cm[j]).length; s += (k + 1) ** 2; }
+    const pi = myPos.get(v);
+    for (const l of L) if (l.includes(pi)) { const k = l.filter(j => mm[j]).length; if (k === S.n - 1) s -= S.n * 3; }
+    if (s > bestScore) { bestScore = s; best = [v]; } else if (s === bestScore) best.push(v);
+  });
+  call(best[Math.floor(Math.random() * best.length)], 'cpu');
+}
+
+function render(last){
+  const n = S.n, b = $('board'), vs = S.play === 'vs';
+  b.style.setProperty('--n', n);
+  b.style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`;
+  const marks = myMarks(), done = doneLines(marks), inDone = new Set(done.flat());
+  const next = placed() + 1;
+  const byCpu = new Set(S.called.filter((v, k) => S.caller[k] === 'cpu'));
+  b.innerHTML = S.cells.map((v, i) => {
+    let cls = v == null ? 'empty' + (S.mode === 'manual' ? ' next' : '')
+      : inDone.has(i) ? 'done' : marks[i] ? (vs && byCpu.has(v) ? 'cpu' : 'hit') : '';
+    if (last != null && v === last) cls += ' last';
+    const lab = v == null ? `빈 칸, 누르면 ${next}번 배치` : `${v}번${marks[i] ? ' 지움' : ''}`;
+    return `<button data-i="${i}" class="${cls}" aria-label="${lab}">${v ?? ''}</button>`;
+  }).join('');
+
+  const g = goal(), dots = (k, el, who) => { $(el).innerHTML = (who ? `<b>${who}</b>` : '') + Array.from({length:g}, (_, j) => `<i class="${j < k ? 'on' : ''}">${j + 1}</i>`).join(''); };
+  const cpuDone = doneLines(marksOf(S.cpu)).length;
+
+  // 승리 표시 + 소리
+  const result = !ready() ? null : vs ? S.over : (done.length >= g ? 'me' : null);
+  const key = result ? `${S.play}|${result}|${S.called.length}|${S.cells.join()}` : null;
+  if (!result) { winKey = null; $('win').className = ''; }
+  else if (key !== winKey && booted) { winKey = key; celebrate(result); }
+  else winKey = key;
+  // 줄이 새로 완성될 때마다 짧은 효과음
+  const total2 = done.length + (vs ? cpuDone : 0);
+  if (booted && !result && total2 > lineCount) ding(done.length > myCount);
+  lineCount = total2; myCount = done.length;
+
+  // 상태 줄
+  $('status').textContent = !ready() ? `수동 배치 중 · 다음 번호 ${next} / ${total()}`
+    : vs ? `나 ${done.length}줄 · 컴퓨터 ${cpuDone}줄 / 목표 ${g}줄`
+    : done.length >= g ? `${g}줄 완성! 빙고!` : `${done.length} / ${g}줄 완성`;
+
+  // 패널
+  $('pSolo').setAttribute('aria-pressed', !vs);
+  $('pVs').setAttribute('aria-pressed', vs);
+  $('vsPanel').hidden = !vs; $('soloPanel').hidden = vs;
+  if (vs) {
+    dots(done.length, 'myLines', '나');
+    dots(cpuDone, 'cpuLines', '컴퓨터');
+    const t = $('turn');
+    t.className = '';
+    t.textContent = !ready() ? '먼저 내 판에 숫자를 모두 배치하세요'
+      : S.over === 'me' ? '이겼어요! 새 게임으로 다시 붙어요'
+      : S.over === 'cpu' ? '컴퓨터가 먼저 완성했어요'
+      : S.over === 'draw' ? '동시에 완성! 무승부예요'
+      : S.turn === 'me' ? (t.className = 'me', '내 차례 · 부를 번호를 누르세요') : '컴퓨터가 고르는 중…';
+    const cm = marksOf(S.cpu);
+    $('cpuBoard').style.gridTemplateColumns = `repeat(${n},minmax(0,1fr))`;
+    $('cpuBoard').innerHTML = S.cpu.map((v, i) => `<span class="${cm[i] ? 'm' : ''}">${S.over || cm[i] ? v : ''}</span>`).join('');
+    const h = S.called.map((v, k) => `${S.caller[k] === 'me' ? '나' : '컴'} ${v}`);
+    $('history').textContent = h.length ? '부른 순서: ' + h.join(' → ') : '내가 먼저 시작해요. 번호를 부르면 양쪽 판에서 같이 지워져요.';
+  } else dots(done.length, 'lines');
+
+  $('sizeInfo').textContent = `${n}×${n} = 전체 ${total()}칸 · 1~${total()} 배치 · 만들 수 있는 줄은 최대 ${maxLines()}줄` + (S.goal && S.goal > maxLines() ? ` (승리 줄 수를 ${maxLines()}줄로 맞췄어요)` : '');
+  $('mAuto').setAttribute('aria-pressed', S.mode === 'auto');
+  $('mManual').setAttribute('aria-pressed', S.mode === 'manual');
+  $('manualTools').hidden = S.mode !== 'manual';
+  $('undo').disabled = placed() === 0;
+  $('shuffle').textContent = S.mode === 'auto' ? '숫자 재배치' : '자동으로 채우기';
+  $('modeHint').textContent = (S.mode === 'auto'
+    ? '재배치를 누를 때마다 숫자가 새로 섞여요.'
+    : ready() ? '배치 완료! 이제 게임을 시작하세요.' : `빈 칸을 누르는 순서대로 1, 2, 3 … ${total()}이(가) 들어가요.`)
+    + (vs ? ' 판을 바꾸면 컴퓨터랑 하는 게임이 새로 시작돼요.' : '');
+  $('call').max = total();
+  $('call').disabled = $('resetMarks').disabled = !ready();
+  save();
+}
+
+function save(){ try { window.claude?.hot?.snapshot(() => S); } catch(e){} }
+
+$('board').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const i = +t.dataset.i, v = S.cells[i];
+  if (v == null) { if (S.mode === 'manual') { S.cells[i] = placed() + 1; resetGame(); } render(); return; }
+  if (!ready()) return;
+  if (S.play === 'vs') { if (S.turn === 'me' && !S.over && !S.called.includes(v)) call(v, 'me'); return; }
+  S.marks[i] = !S.marks[i]; render();
+});
+$('size').addEventListener('change', () => {
+  const v = Math.max(3, Math.min(10, parseInt($('size').value) || 5));
+  $('size').value = v;
+  if (v !== S.n) { S.n = v; newBoard(); }
+  render();
+});
+$('goal').addEventListener('input', () => {
+  const v = parseInt($('goal').value);
+  S.goal = v > 0 ? v : null;
+  if (S.play === 'vs') resetGame();
+  render();
+});
+$('mAuto').onclick = () => { if (S.mode !== 'auto') { S.mode = 'auto'; newBoard(); render(); } };
+$('mManual').onclick = () => { if (S.mode !== 'manual') { S.mode = 'manual'; newBoard(); render(); } };
+$('pSolo').onclick = () => { if (S.play !== 'solo') { S.play = 'solo'; resetGame(); S.marks = Array(total()).fill(false); render(); } };
+$('pVs').onclick = () => { if (S.play !== 'vs') { S.play = 'vs'; resetGame(); render(); } };
+$('win').onclick = () => { $('win').className = ''; };
+const soundBtn = () => { $('sound').textContent = soundOn ? '소리 켬' : '소리 끔'; $('sound').setAttribute('aria-pressed', soundOn); };
+$('sound').onclick = () => { soundOn = !soundOn; try { localStorage.setItem('bingoSound', soundOn ? 'on' : 'off'); } catch(e){} soundBtn(); if (soundOn) say('빙고'); };
+soundBtn();
+try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch(e){}
+$('newGame').onclick = () => { resetGame(); render(); };
+$('shuffle').onclick = () => {
+  if (S.mode === 'auto') newBoard();
+  else {
+    const rest = shuffled(total()).filter(v => v > placed()).sort((a,b)=>a-b);
+    const empt = shuffled(total()).map(v => v - 1).filter(i => S.cells[i] == null);
+    empt.forEach((i, k) => S.cells[i] = rest[k]);
+    S.marks = Array(total()).fill(false); resetGame();
+  }
+  render();
+};
+$('undo').onclick = () => {
+  const p = placed(); if (!p) return;
+  S.cells[S.cells.indexOf(p)] = null; S.marks = Array(total()).fill(false); resetGame(); render();
+};
+$('clear').onclick = () => { newBoard(); render(); };
+$('resetMarks').onclick = () => { S.marks = Array(total()).fill(false); render(); };
+$('callForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = parseInt($('call').value), i = S.cells.indexOf(v);
+  if (i >= 0) { S.marks[i] = true; $('call').value = ''; render(); }
+});
+
+function start(d){
+  if (d && Array.isArray(d.cells) && d.cells.length === d.n * d.n) {
+    S = Object.assign(S, d);
+    if (!Array.isArray(S.cpu) || S.cpu.length !== total()) resetGame();
+  } else newBoard();
+  $('size').value = S.n; $('goal').value = S.goal ?? '';
+  render(); booted = true;
+  if (S.play === 'vs' && S.turn === 'cpu' && !S.over && ready()) cpuTimer = setTimeout(cpuMove, 900);
+}
+window.claude?.hot ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
